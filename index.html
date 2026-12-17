@@ -13,6 +13,16 @@
     var PAYMENT_LINK = "https:sv-indie.vercel.app";
     var UNLOCK_CODE  = "Gus2025$"; // <-- Change this to your secret access code
 
+    // Firebase Web SDK configuration
+    var FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDU3TFSNMiXefgXhjq6wDMShzih4zw3CqI",
+      authDomain: "chrl5-66f62.firebaseapp.com",
+      projectId: "chrl5-66f62",
+      storageBucket: "chrl5-66f62.firebasestorage.app",
+      messagingSenderId: "385287641085",
+      appId: "1:385287641085:web:66fd957b39f6f684262b94"
+    };
+
     var EXERCISES = [
       { name: "Pull-Ups", cue: "Start from a dead hang and pull your chest to the bar." },
       { name: "Incline Push-Ups", cue: "Hands elevated. Keep a straight plank line." },
@@ -66,26 +76,21 @@
     .mode-toggle { width:auto; min-width:132px; padding:11px 14px; font-size:.85rem; }
     .small-btn { width:auto; padding:9px 12px; font-size:.78rem; }
 
-    .app { padding-bottom:84px; }
-    .bottom-nav {
-      position:fixed; left:50%; bottom:0; transform:translateX(-50%);
-      width:100%; max-width:460px; display:flex; gap:0;
-      background:var(--card); border-top:1px solid var(--border);
-      padding:8px 12px calc(8px + env(safe-area-inset-bottom)); z-index:1000;
-    }
-    .bottom-nav[hidden] { display:none; }
-    .nav-tab { flex:1; border:0; background:transparent; color:var(--muted);
-      padding:10px 8px; border-radius:10px; font-weight:900; font-size:.82rem;
-      letter-spacing:.04em; cursor:pointer; }
-    .nav-tab.active { color:var(--accent); background:rgba(0,230,118,.09); }
-    .run-clock { font-size:3.4rem; line-height:1.15; font-weight:900; color:var(--accent);
-      text-align:center; font-variant-numeric:tabular-nums; margin:10px 0 16px; }
-    .run-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-    .run-actions .btn:first-child { grid-column:1 / -1; }
-    .run-distance-row { display:flex; gap:8px; align-items:stretch; }
-    .run-distance-row input { min-width:0; text-transform:none; }
-    .unit-btn { width:auto; min-width:76px; }
-    .run-note { color:var(--muted); font-size:.82rem; margin-top:8px; }
+    .auth-card { text-align:center; padding:28px 22px; }
+    .auth-mark { font-size:2.3rem; font-weight:950; letter-spacing:-.06em; margin-bottom:8px; }
+    .auth-mark span { color:var(--accent); }
+    .auth-subtitle { color:var(--muted); font-size:.92rem; line-height:1.5; margin:0 auto 22px; max-width:300px; }
+    .auth-actions { display:flex; flex-direction:column; gap:10px; }
+    .auth-note { color:var(--muted); font-size:.78rem; line-height:1.45; margin-top:16px; }
+    .auth-error { color:var(--danger); font-size:.84rem; margin-top:12px; min-height:1.2em; }
+    .google-mark { display:inline-flex; align-items:center; justify-content:center; gap:10px; }
+    .account-bar { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--border); border-radius:14px; padding:10px 12px; }
+    .account-avatar { width:34px; height:34px; border-radius:50%; object-fit:cover; background:var(--bg); border:1px solid var(--border); flex:0 0 auto; }
+    .account-details { min-width:0; flex:1; }
+    .account-name { font-size:.86rem; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .account-status { color:var(--muted); font-size:.72rem; margin-top:2px; }
+    .account-action { width:auto; padding:9px 11px; font-size:.75rem; white-space:nowrap; }
+    @media (max-width:360px) { .account-bar { gap:7px; padding:9px; } .account-action { padding:8px; font-size:.7rem; } }
   </style>
 </head>
 <body>
@@ -95,7 +100,31 @@
     <div id="planBadge" class="badge">FREE TIER</div>
   </header>
 
-  <section id="homeScreen" class="screen active">
+  <section id="authScreen" class="screen active">
+    <div class="box auth-card">
+      <div class="auth-mark">CHRL<span>5</span></div>
+      <h2 style="margin-bottom:8px;">Your training. Synced.</h2>
+      <p class="auth-subtitle">Sign in to keep your CHRL5 progress backed up and available across devices.</p>
+      <div class="auth-actions">
+        <button class="btn btn-green" type="button" onclick="signInWithGoogle()">
+          <span class="google-mark"><span aria-hidden="true">G</span> Continue with Google</span>
+        </button>
+        <button class="btn btn-dark" type="button" onclick="continueAsGuest()">Continue as Guest</button>
+      </div>
+      <p class="auth-note">Guest progress stays on this device. You can connect a Google account later from your dashboard.</p>
+      <p id="authError" class="auth-error" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="homeScreen" class="screen">
+    <div id="accountBar" class="account-bar" aria-live="polite">
+      <img id="accountAvatar" class="account-avatar" alt="" style="display:none;" />
+      <div class="account-details">
+        <div id="accountName" class="account-name">Guest Mode (Local)</div>
+        <div id="accountStatus" class="account-status">Progress saved on this device</div>
+      </div>
+      <button id="accountAction" class="btn btn-dark account-action" type="button" onclick="syncWithGoogle()">Sync with Google</button>
+    </div>
     <div class="box">
       <h2 style="margin-bottom:6px;">5 Rounds. 7 Movements. Zero Guesswork.</h2>
       <p style="color:var(--muted);font-size:0.9rem;">Complete Levels 1–3 free, then unlock Pro mastery for Levels 4–6.</p>
@@ -167,41 +196,7 @@
       <button class="btn btn-green" onclick="show('homeScreen')">BACK TO LEVELS</button>
     </div>
   </section>
-
-  <section id="runningScreen" class="screen">
-    <div class="box">
-      <h2 style="margin-bottom:6px;">Running</h2>
-      <p style="color:var(--muted);font-size:0.9rem;">Track your time, log your distance, and keep a record of your runs.</p>
-    </div>
-    <div class="stats-bar">
-      <div class="stat"><div class="stat-label">Lifetime Distance</div><div id="lifetimeDistanceValue" class="stat-value">0.0 km</div></div>
-      <div class="stat"><div class="stat-label">Last Run Pace</div><div id="lastRunPaceValue" class="stat-value">--:--</div></div>
-    </div>
-    <div class="box">
-      <div class="stat-label" style="text-align:center;">RUN STOPWATCH</div>
-      <div id="runClock" class="run-clock">00:00</div>
-      <div class="run-actions">
-        <button id="runStartPauseBtn" class="btn btn-green" type="button" onclick="toggleRunTimer()">START RUN</button>
-        <button class="btn btn-dark" type="button" onclick="resetRunTimer()">RESET</button>
-      </div>
-      <p id="runTimerStatus" class="run-note" style="text-align:center;">Ready when you are.</p>
-    </div>
-    <div class="box">
-      <h3 style="margin-bottom:12px;">Log Your Run</h3>
-      <div class="run-distance-row">
-        <input id="runDistanceInput" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Distance" aria-label="Run distance" />
-        <button id="runUnitBtn" class="btn btn-dark unit-btn" type="button" onclick="toggleRunUnit()">KM</button>
-      </div>
-      <p class="run-note">Enter the distance completed. Pace is calculated from the stopwatch time.</p>
-      <button class="btn btn-green" style="margin-top:14px;" type="button" onclick="saveRun()">SAVE RUN &amp; CALCULATE PACE</button>
-    </div>
-  </section>
-
 </div>
-<nav id="bottomNav" class="bottom-nav" aria-label="Main navigation">
-  <button id="homeNavTab" class="nav-tab active" type="button" onclick="show('homeScreen')">CHRL5</button>
-  <button id="runningNavTab" class="nav-tab" type="button" onclick="show('runningScreen')">RUNNING</button>
-</nav>
 <script>
   var isPro = localStorage.getItem("chrl5_pro") === "true";
   var doneLvls = JSON.parse(localStorage.getItem("chrl5_done") || "[]");
@@ -217,142 +212,6 @@
   var curLvl = null, round = 1, exIdx = 0, restSec = 0, timer = null, startTime = 0;
   var workoutFinished = false;
   var sharedAudioContext = null;
-
-  // Running tracker: elapsed time is accumulated to keep pause/resume accurate.
-  var runInterval = null, runStartedAt = 0, runElapsedMs = 0;
-  var runRunning = false, runLastAnnouncedMinute = 0;
-  var runUnit = localStorage.getItem("chrl5_run_unit") || "KM";
-  if (runUnit !== "KM" && runUnit !== "MI") runUnit = "KM";
-  if (localStorage.getItem("chrl5_lifetime_dist") === null) localStorage.setItem("chrl5_lifetime_dist", "0");
-  if (localStorage.getItem("chrl5_last_pace") === null) localStorage.setItem("chrl5_last_pace", "--:--");
-
-  function speakRunCue(message) {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
-    try {
-      window.speechSynthesis.cancel();
-      var utterance = new SpeechSynthesisUtterance(message);
-      utterance.rate = 1;
-      window.speechSynthesis.speak(utterance);
-    } catch (speechError) {}
-  }
-
-  function getRunElapsedMs() {
-    return runElapsedMs + (runRunning ? Date.now() - runStartedAt : 0);
-  }
-
-  function formatRunClock(milliseconds) {
-    var totalSeconds = Math.floor(milliseconds / 1000);
-    var seconds = totalSeconds % 60, minutes = Math.floor(totalSeconds / 60);
-    var hours = Math.floor(minutes / 60);
-    minutes = minutes % 60;
-    var pad = function(n) { return String(n).padStart(2, "0"); };
-    return hours > 0 ? hours + ":" + pad(minutes) + ":" + pad(seconds) : pad(minutes) + ":" + pad(seconds);
-  }
-
-  function drawRunClock() {
-    var elapsed = getRunElapsedMs();
-    document.getElementById("runClock").textContent = formatRunClock(elapsed);
-    var completedMinutes = Math.floor(elapsed / 60000);
-    if (runRunning && completedMinutes > runLastAnnouncedMinute) {
-      for (var minute = runLastAnnouncedMinute + 1; minute <= completedMinutes; minute++) {
-        speakRunCue(minute + (minute === 1 ? " minute" : " minutes"));
-      }
-      runLastAnnouncedMinute = completedMinutes;
-    }
-    document.getElementById("runStartPauseBtn").textContent =
-      runRunning ? "PAUSE" : (runElapsedMs > 0 ? "RESUME RUN" : "START RUN");
-    document.getElementById("runTimerStatus").textContent =
-      runRunning ? "Run in progress." : (runElapsedMs > 0 ? "Run paused." : "Ready when you are.");
-  }
-
-  function toggleRunTimer() {
-    if (runRunning) {
-      runElapsedMs = getRunElapsedMs();
-      runRunning = false;
-      clearInterval(runInterval);
-      runInterval = null;
-      drawRunClock();
-      speakRunCue("Run paused");
-    } else {
-      runStartedAt = Date.now();
-      runRunning = true;
-      runInterval = setInterval(drawRunClock, 250);
-      drawRunClock();
-      if (runElapsedMs === 0) speakRunCue("Starting run");
-    }
-  }
-
-  function resetRunTimer() {
-    clearInterval(runInterval);
-    runInterval = null;
-    runRunning = false;
-    runElapsedMs = 0;
-    runStartedAt = 0;
-    runLastAnnouncedMinute = 0;
-    drawRunClock();
-  }
-
-  function toggleRunUnit() {
-    runUnit = runUnit === "KM" ? "MI" : "KM";
-    localStorage.setItem("chrl5_run_unit", runUnit);
-    document.getElementById("runUnitBtn").textContent = runUnit;
-  }
-
-  function refreshRunningStats() {
-    var lifetimeKm = Number(localStorage.getItem("chrl5_lifetime_dist") || 0);
-    document.getElementById("lifetimeDistanceValue").textContent =
-      (Number.isFinite(lifetimeKm) ? lifetimeKm : 0).toFixed(1) + " km";
-    document.getElementById("lastRunPaceValue").textContent = localStorage.getItem("chrl5_last_pace") || "--:--";
-    document.getElementById("runUnitBtn").textContent = runUnit;
-    drawRunClock();
-  }
-
-  function saveRun() {
-    var distance = Number(document.getElementById("runDistanceInput").value);
-    var elapsedSeconds = Math.floor(getRunElapsedMs() / 1000);
-    if (!Number.isFinite(distance) || distance <= 0) {
-      alert("Enter a distance greater than zero.");
-      return;
-    }
-    if (elapsedSeconds <= 0) {
-      alert("Start the stopwatch and record some time before saving your run.");
-      return;
-    }
-
-    var paceSeconds = elapsedSeconds / distance;
-    var paceMinutes = Math.floor(paceSeconds / 60);
-    var paceRemainder = Math.round(paceSeconds % 60);
-    if (paceRemainder === 60) { paceMinutes++; paceRemainder = 0; }
-    var paceText = paceMinutes + ":" + String(paceRemainder).padStart(2, "0") + "/" + runUnit.toLowerCase();
-
-    var distanceKm = runUnit === "MI" ? distance * 1.609344 : distance;
-    var lifetimeKm = Number(localStorage.getItem("chrl5_lifetime_dist") || 0);
-    if (!Number.isFinite(lifetimeKm) || lifetimeKm < 0) lifetimeKm = 0;
-    localStorage.setItem("chrl5_lifetime_dist", String(lifetimeKm + distanceKm));
-    localStorage.setItem("chrl5_last_pace", paceText);
-
-    var today = getLocalDateKey();
-    var lastWorkoutDate = localStorage.getItem("chrl5_last_workout_date");
-    if (lastWorkoutDate !== today) {
-      var streak = Number(localStorage.getItem("chrl5_streak") || 0);
-      if (!Number.isFinite(streak) || streak < 0) streak = 0;
-      localStorage.setItem("chrl5_streak", String(streak + 1));
-      localStorage.setItem("chrl5_last_workout_date", today);
-    }
-
-    clearInterval(runInterval);
-    runInterval = null;
-    runRunning = false;
-    runElapsedMs = 0;
-    runStartedAt = 0;
-    runLastAnnouncedMinute = 0;
-    document.getElementById("runDistanceInput").value = "";
-    refreshRunningStats();
-    refreshStats();
-    speakRunCue("Run saved. Your average pace was " + paceMinutes + " minutes and " + paceRemainder +
-      " seconds per " + (runUnit === "KM" ? "kilometer" : "mile"));
-  }
-
 
   function getRoundReps(roundNumber) {
     return pyramidMode ? (roundNumber === 1 || roundNumber === 5 ? 3 : 5) : curLvl.reps;
@@ -376,12 +235,7 @@
     var screens = document.querySelectorAll(".screen");
     for (var i = 0; i < screens.length; i++) screens[i].classList.remove("active");
     document.getElementById(id).classList.add("active");
-    var nav = document.getElementById("bottomNav");
-    nav.hidden = !(id === "homeScreen" || id === "runningScreen");
-    document.getElementById("homeNavTab").classList.toggle("active", id === "homeScreen");
-    document.getElementById("runningNavTab").classList.toggle("active", id === "runningScreen");
     if (id === "homeScreen") refreshHome();
-    if (id === "runningScreen") refreshRunningStats();
   }
 
   function refreshHome() {
@@ -414,7 +268,7 @@
     pyramidMode = !pyramidMode;
     localStorage.setItem("chrl5_pyramid_mode", String(pyramidMode));
     refreshHome();
-  refreshRunningStats();
+    if (window.syncCloudStats) window.syncCloudStats();
   }
 
   function editStats() {
@@ -431,6 +285,7 @@
     localStorage.setItem("chrl5_streak", String(streakNumber));
     localStorage.setItem("chrl5_lifetime_reps", String(repsNumber));
     refreshStats();
+    if (window.syncCloudStats) window.syncCloudStats();
   }
 
   function selectLevel(idx) {
@@ -556,6 +411,7 @@
     document.getElementById("doneStats").textContent =
       totalReps + " Total Reps in " + Math.floor(elapsedSeconds / 60) + ":" +
       (elapsedSeconds % 60 < 10 ? "0" : "") + (elapsedSeconds % 60);
+    if (window.syncCloudStats) window.syncCloudStats();
     show("doneScreen");
   }
 
@@ -571,6 +427,7 @@
     if (document.getElementById("codeInput").value.trim().toUpperCase() === UNLOCK_CODE.toUpperCase()) {
       isPro = true;
       localStorage.setItem("chrl5_pro", "true");
+      if (window.syncCloudStats) window.syncCloudStats();
       alert("Pro Levels 4, 5, and 6 unlocked!");
       show("homeScreen");
     } else { alert("Invalid access code."); }
@@ -580,7 +437,13 @@
     isPro = false;
     localStorage.removeItem("chrl5_pro");
     refreshHome();
+    if (window.syncCloudStats) window.syncCloudStats();
   }
+
+
+  window.refreshHome = refreshHome;
+  window.refreshStats = refreshStats;
+  window.show = show;
 
   refreshHome();
 
@@ -588,5 +451,274 @@
     navigator.serviceWorker.register("/sw.js").catch(function() {});
   }
 </script>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, onSnapshot
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  const app = initializeApp(window.FIREBASE_CONFIG);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const googleProvider = new GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: "select_account" });
+
+  let activeUser = null;
+  let stopUserSnapshot = null;
+  let syncQueue = Promise.resolve();
+  let lastLocalWriteAt = 0;
+  let authReady = false;
+
+  const $ = (id) => document.getElementById(id);
+
+  function readLocalStats() {
+    let done = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem("chrl5_done") || "[]");
+      if (Array.isArray(parsed)) done = parsed.map(Number).filter(Number.isFinite);
+    } catch (_) {}
+    return {
+      streak: Math.max(0, Number(localStorage.getItem("chrl5_streak") || 0)),
+      lifetimeReps: Math.max(0, Number(localStorage.getItem("chrl5_lifetime_reps") || 0)),
+      doneLvls: done,
+      isPro: localStorage.getItem("chrl5_pro") === "true",
+      pyramidMode: localStorage.getItem("chrl5_pyramid_mode") === "true",
+      lastWorkoutDate: localStorage.getItem("chrl5_last_workout_date") || ""
+    };
+  }
+
+  function normalizeCloudStats(data) {
+    return {
+      streak: Math.max(0, Number(data.streak) || 0),
+      lifetimeReps: Math.max(0, Number(data.lifetimeReps) || 0),
+      doneLvls: Array.isArray(data.doneLvls) ? data.doneLvls.map(Number).filter(Number.isFinite) : [],
+      isPro: data.isPro === true,
+      pyramidMode: data.pyramidMode === true,
+      lastWorkoutDate: typeof data.lastWorkoutDate === "string" ? data.lastWorkoutDate : ""
+    };
+  }
+
+  function writeLocalStats(stats) {
+    localStorage.setItem("chrl5_streak", String(stats.streak));
+    localStorage.setItem("chrl5_lifetime_reps", String(stats.lifetimeReps));
+    localStorage.setItem("chrl5_done", JSON.stringify(stats.doneLvls));
+    localStorage.setItem("chrl5_pro", String(stats.isPro));
+    localStorage.setItem("chrl5_pyramid_mode", String(stats.pyramidMode));
+    localStorage.setItem("chrl5_last_workout_date", stats.lastWorkoutDate || "");
+
+    // Keep the original app's classic-script variables in step with cloud data.
+    window.isPro = stats.isPro;
+    window.doneLvls = stats.doneLvls;
+    window.pyramidMode = stats.pyramidMode;
+    if (typeof window.refreshHome === "function") window.refreshHome();
+  }
+
+  function mergeGuestAndCloud(local, cloud) {
+    const dates = [local.lastWorkoutDate, cloud.lastWorkoutDate].filter(Boolean).sort();
+    return {
+      streak: Math.max(local.streak, cloud.streak),
+      lifetimeReps: Math.max(local.lifetimeReps, cloud.lifetimeReps),
+      doneLvls: [...new Set([...local.doneLvls, ...cloud.doneLvls])].sort((a, b) => a - b),
+      isPro: local.isPro || cloud.isPro,
+      // Keep the guest's current preference when linking; otherwise cloud is authoritative.
+      pyramidMode: local.pyramidMode,
+      lastWorkoutDate: dates.length ? dates[dates.length - 1] : ""
+    };
+  }
+
+  function updateAccountBar(user) {
+    const avatar = $("accountAvatar");
+    const name = $("accountName");
+    const status = $("accountStatus");
+    const action = $("accountAction");
+    if (!avatar || !name || !status || !action) return;
+
+    if (user) {
+      name.textContent = user.displayName || user.email || "Google Account";
+      status.textContent = "☁️ Synced";
+      if (user.photoURL) {
+        avatar.src = user.photoURL;
+        avatar.style.display = "block";
+      } else {
+        avatar.removeAttribute("src");
+        avatar.style.display = "none";
+      }
+      action.textContent = "Sign Out";
+      action.onclick = window.signOutOfCHRL5;
+    } else {
+      name.textContent = "Guest Mode (Local)";
+      status.textContent = "Progress saved on this device";
+      avatar.removeAttribute("src");
+      avatar.style.display = "none";
+      action.textContent = "Sync with Google";
+      action.onclick = window.syncWithGoogle;
+    }
+  }
+
+  function setAuthError(message) {
+    const error = $("authError");
+    if (error) error.textContent = message || "";
+  }
+
+  function showAppForGuest() {
+    localStorage.setItem("chrl5_guest", "true");
+    updateAccountBar(null);
+    if (typeof window.show === "function") window.show("homeScreen");
+  }
+
+  async function connectUser(user, upgradingGuest) {
+    activeUser = user;
+    const userRef = doc(db, "users", user.uid);
+    const local = readLocalStats();
+    const paymentUnlock = new URLSearchParams(window.location.search).get("unlocked") === "true";
+    const snapshot = await getDoc(userRef);
+
+    if (snapshot.exists()) {
+      const cloud = normalizeCloudStats(snapshot.data());
+      if (upgradingGuest) {
+        const merged = mergeGuestAndCloud(local, cloud);
+        writeLocalStats(merged);
+        await queueCloudWrite(merged);
+      } else if (paymentUnlock && local.isPro && !cloud.isPro) {
+        const upgraded = { ...cloud, isPro: true };
+        writeLocalStats(upgraded);
+        await queueCloudWrite(upgraded);
+      } else {
+        writeLocalStats(cloud);
+      }
+    } else {
+      await queueCloudWrite(local);
+    }
+
+    localStorage.removeItem("chrl5_guest");
+    updateAccountBar(user);
+    if (typeof window.show === "function") window.show("homeScreen");
+
+    if (stopUserSnapshot) stopUserSnapshot();
+    stopUserSnapshot = onSnapshot(userRef, (docSnapshot) => {
+      if (!docSnapshot.exists()) return;
+      const incoming = normalizeCloudStats(docSnapshot.data());
+      const cloudUpdatedAt = Number(docSnapshot.data().updatedAt || 0);
+      // Ignore an older server snapshot if a newer local change is already queued.
+      if (cloudUpdatedAt && cloudUpdatedAt < lastLocalWriteAt) return;
+      writeLocalStats(incoming);
+    }, (error) => {
+      console.error("CHRL5 cloud listener error:", error);
+      const status = $("accountStatus");
+      if (status) status.textContent = "Sync paused — check connection";
+    });
+  }
+
+  function queueCloudWrite(stats) {
+    if (!activeUser) return Promise.resolve();
+    const userRef = doc(db, "users", activeUser.uid);
+    const writeTime = Date.now();
+    lastLocalWriteAt = writeTime;
+    const payload = {
+      streak: Number(stats.streak) || 0,
+      lifetimeReps: Number(stats.lifetimeReps) || 0,
+      doneLvls: Array.isArray(stats.doneLvls) ? stats.doneLvls : [],
+      isPro: stats.isPro === true,
+      pyramidMode: stats.pyramidMode === true,
+      lastWorkoutDate: stats.lastWorkoutDate || "",
+      updatedAt: writeTime
+    };
+    syncQueue = syncQueue
+      .then(() => setDoc(userRef, payload, { merge: true }))
+      .then(() => {
+        const status = $("accountStatus");
+        if (status && activeUser) status.textContent = "☁️ Synced";
+      })
+      .catch((error) => {
+        console.error("CHRL5 cloud sync error:", error);
+        const status = $("accountStatus");
+        if (status && activeUser) status.textContent = "Sync failed — will retry on next change";
+      });
+    return syncQueue;
+  }
+
+  window.syncCloudStats = function() {
+    if (!activeUser) return Promise.resolve();
+    return queueCloudWrite(readLocalStats());
+  };
+
+  window.continueAsGuest = function() {
+    setAuthError("");
+    showAppForGuest();
+  };
+
+  window.signInWithGoogle = async function() {
+    setAuthError("");
+    try {
+      // onAuthStateChanged performs the account pull/merge after Firebase confirms the session.
+      await signInWithPopup(auth, googleProvider);
+    } catch (error) {
+      console.error("Google sign-in error:", error);
+      const message = error && error.code === "auth/popup-closed-by-user"
+        ? "Sign-in window closed. You can try again."
+        : "Could not sign in. Check your Firebase Authentication settings and try again.";
+      setAuthError(message);
+    }
+  };
+
+  window.syncWithGoogle = window.signInWithGoogle;
+
+  window.signOutOfCHRL5 = async function() {
+    localStorage.removeItem("chrl5_guest");
+    try {
+      await signOut(auth);
+      activeUser = null;
+      if (stopUserSnapshot) {
+        stopUserSnapshot();
+        stopUserSnapshot = null;
+      }
+      updateAccountBar(null);
+      if (typeof window.show === "function") window.show("authScreen");
+    } catch (error) {
+      console.error("Sign-out error:", error);
+      setAuthError("Could not sign out. Please try again.");
+    }
+  };
+
+  onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      try {
+        await connectUser(user, localStorage.getItem("chrl5_guest") === "true");
+      } catch (error) {
+        console.error("CHRL5 account initialization error:", error);
+        activeUser = user;
+        updateAccountBar(user);
+        if (typeof window.show === "function") window.show("homeScreen");
+        const status = $("accountStatus");
+        if (status) status.textContent = "Cloud unavailable — local progress retained";
+      }
+    } else if (!authReady) {
+      if (localStorage.getItem("chrl5_guest") === "true") {
+        showAppForGuest();
+      } else {
+        updateAccountBar(null);
+        if (typeof window.show === "function") window.show("authScreen");
+      }
+    } else if (localStorage.getItem("chrl5_guest") === "true") {
+      activeUser = null;
+      updateAccountBar(null);
+      if (typeof window.show === "function") window.show("homeScreen");
+    } else {
+      activeUser = null;
+      updateAccountBar(null);
+      if (typeof window.show === "function") window.show("authScreen");
+    }
+    authReady = true;
+  });
+
+  // Make module-owned functions available to existing inline onclick handlers.
+  window.firebaseAuth = auth;
+  window.firebaseDb = db;
+</script>
+
 </body>
 </html>
