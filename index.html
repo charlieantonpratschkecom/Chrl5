@@ -91,6 +91,19 @@
     .account-status { color:var(--muted); font-size:.72rem; margin-top:2px; }
     .account-action { width:auto; padding:9px 11px; font-size:.75rem; white-space:nowrap; }
     @media (max-width:360px) { .account-bar { gap:7px; padding:9px; } .account-action { padding:8px; font-size:.7rem; } }
+  
+    .app { padding-bottom:84px; }
+    .bottom-nav {
+    .bottom-nav[hidden] { display:none; }
+    .nav-tab { flex:1; border:0; background:transparent; color:var(--muted);
+    .nav-tab.active { color:var(--accent); background:rgba(0,230,118,.09); }
+    .run-clock { font-size:3.4rem; line-height:1.15; font-weight:900; color:var(--accent);
+    .run-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .run-actions .btn:first-child { grid-column:1 / -1; }
+    .run-distance-row { display:flex; gap:8px; align-items:stretch; }
+    .run-distance-row input { min-width:0; text-transform:none; }
+    .unit-btn { width:auto; min-width:76px; }
+    .run-note { color:var(--muted); font-size:.82rem; margin-top:8px; }
   </style>
 </head>
 <body>
@@ -130,8 +143,8 @@
       <p style="color:var(--muted);font-size:0.9rem;">Complete Levels 1–3 free, then unlock Pro mastery for Levels 4–6.</p>
     </div>
     <div class="stats-bar">
-      <div class="stat"><div class="stat-label">Current Streak (Days)</div><div id="streakValue" class="stat-value">14</div></div>
-      <div class="stat"><div class="stat-label">Lifetime Total Reps</div><div id="lifetimeRepsValue" class="stat-value">2,058</div></div>
+      <div class="stat"><div class="stat-label">Current Streak (Days)</div><div id="streakValue" class="stat-value">0</div></div>
+      <div class="stat"><div class="stat-label">Lifetime Total Reps</div><div id="lifetimeRepsValue" class="stat-value">0</div></div>
     </div>
     <div class="box mode-control">
       <div><strong>Workout Mode</strong><p id="modeDescription">Standard reps for each level</p></div>
@@ -196,6 +209,34 @@
       <button class="btn btn-green" onclick="show('homeScreen')">BACK TO LEVELS</button>
     </div>
   </section>
+  <section id="runningScreen" class="screen">
+    <div class="box">
+      <h2 style="margin-bottom:6px;">Running</h2>
+      <p style="color:var(--muted);font-size:0.9rem;">Track your time, log your distance, and keep a record of your runs.</p>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-label">Lifetime Distance</div><div id="lifetimeDistanceValue" class="stat-value">0.0 km</div></div>
+      <div class="stat"><div class="stat-label">Last Run Pace</div><div id="lastRunPaceValue" class="stat-value">--:--</div></div>
+    </div>
+    <div class="box">
+      <div class="stat-label" style="text-align:center;">RUN STOPWATCH</div>
+      <div id="runClock" class="run-clock">00:00</div>
+      <div class="run-actions">
+        <button id="runStartPauseBtn" class="btn btn-green" type="button" onclick="toggleRunTimer()">START RUN</button>
+        <button class="btn btn-dark" type="button" onclick="resetRunTimer()">RESET</button>
+      </div>
+      <p id="runTimerStatus" class="run-note" style="text-align:center;">Ready when you are.</p>
+    </div>
+    <div class="box">
+      <h3 style="margin-bottom:12px;">Log Your Run</h3>
+      <div class="run-distance-row">
+        <input id="runDistanceInput" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Distance" aria-label="Run distance" />
+        <button id="runUnitBtn" class="btn btn-dark unit-btn" type="button" onclick="toggleRunUnit()">KM</button>
+      </div>
+      <p class="run-note">Enter the distance completed. Pace is calculated from the stopwatch time.</p>
+      <button class="btn btn-green" style="margin-top:14px;" type="button" onclick="saveRun()">SAVE RUN &amp; CALCULATE PACE</button>
+    </div>
+  </section>
 </div>
 <script>
   var isPro = localStorage.getItem("chrl5_pro") === "true";
@@ -212,6 +253,155 @@
   var curLvl = null, round = 1, exIdx = 0, restSec = 0, timer = null, startTime = 0;
   var workoutFinished = false;
   var sharedAudioContext = null;
+
+  if (localStorage.getItem("chrl5_lifetime_dist") === null) localStorage.setItem("chrl5_lifetime_dist", "0");
+  if (localStorage.getItem("chrl5_last_pace") === null) localStorage.setItem("chrl5_last_pace", "--:--");
+  if (localStorage.getItem("chrl5_run_logs") === null) localStorage.setItem("chrl5_run_logs", "[]");
+
+  // Running tracker: elapsed time is accumulated to keep pause/resume accurate.
+  var runInterval = null, runStartedAt = 0, runElapsedMs = 0;
+  var runRunning = false, runLastAnnouncedMinute = 0;
+  var runUnit = localStorage.getItem("chrl5_run_unit") || "KM";
+  if (runUnit !== "KM" && runUnit !== "MI") runUnit = "KM";
+  if (localStorage.getItem("chrl5_lifetime_dist") === null) localStorage.setItem("chrl5_lifetime_dist", "0");
+  if (localStorage.getItem("chrl5_last_pace") === null) localStorage.setItem("chrl5_last_pace", "--:--");
+
+  function speakRunCue(message) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
+    try {
+      window.speechSynthesis.cancel();
+      var utterance = new SpeechSynthesisUtterance(message);
+      utterance.rate = 1;
+      window.speechSynthesis.speak(utterance);
+    } catch (speechError) {}
+  }
+
+  function getRunElapsedMs() {
+    return runElapsedMs + (runRunning ? Date.now() - runStartedAt : 0);
+  }
+
+  function formatRunClock(milliseconds) {
+    var totalSeconds = Math.floor(milliseconds / 1000);
+    var seconds = totalSeconds % 60, minutes = Math.floor(totalSeconds / 60);
+    var hours = Math.floor(minutes / 60);
+    minutes = minutes % 60;
+    var pad = function(n) { return String(n).padStart(2, "0"); };
+    return hours > 0 ? hours + ":" + pad(minutes) + ":" + pad(seconds) : pad(minutes) + ":" + pad(seconds);
+  }
+
+  function drawRunClock() {
+    var elapsed = getRunElapsedMs();
+    document.getElementById("runClock").textContent = formatRunClock(elapsed);
+    var completedMinutes = Math.floor(elapsed / 60000);
+    if (runRunning && completedMinutes > runLastAnnouncedMinute) {
+      for (var minute = runLastAnnouncedMinute + 1; minute <= completedMinutes; minute++) {
+        speakRunCue(minute + (minute === 1 ? " minute" : " minutes"));
+      }
+      runLastAnnouncedMinute = completedMinutes;
+    }
+    document.getElementById("runStartPauseBtn").textContent =
+      runRunning ? "PAUSE" : (runElapsedMs > 0 ? "RESUME RUN" : "START RUN");
+    document.getElementById("runTimerStatus").textContent =
+      runRunning ? "Run in progress." : (runElapsedMs > 0 ? "Run paused." : "Ready when you are.");
+  }
+
+  function toggleRunTimer() {
+    if (runRunning) {
+      runElapsedMs = getRunElapsedMs();
+      runRunning = false;
+      clearInterval(runInterval);
+      runInterval = null;
+      drawRunClock();
+      speakRunCue("Run paused");
+    } else {
+      runStartedAt = Date.now();
+      runRunning = true;
+      runInterval = setInterval(drawRunClock, 250);
+      drawRunClock();
+      if (runElapsedMs === 0) speakRunCue("Starting run");
+    }
+  }
+
+  function resetRunTimer() {
+    clearInterval(runInterval);
+    runInterval = null;
+    runRunning = false;
+    runElapsedMs = 0;
+    runStartedAt = 0;
+    runLastAnnouncedMinute = 0;
+    drawRunClock();
+  }
+
+  function toggleRunUnit() {
+    runUnit = runUnit === "KM" ? "MI" : "KM";
+    localStorage.setItem("chrl5_run_unit", runUnit);
+    document.getElementById("runUnitBtn").textContent = runUnit;
+  }
+
+  function refreshRunningStats() {
+    var lifetimeKm = Number(localStorage.getItem("chrl5_lifetime_dist") || 0);
+    document.getElementById("lifetimeDistanceValue").textContent =
+      (Number.isFinite(lifetimeKm) ? lifetimeKm : 0).toFixed(1) + " km";
+    document.getElementById("lastRunPaceValue").textContent = localStorage.getItem("chrl5_last_pace") || "--:--";
+    document.getElementById("runUnitBtn").textContent = runUnit;
+    drawRunClock();
+  }
+
+  function saveRun() {
+    var distance = Number(document.getElementById("runDistanceInput").value);
+    var elapsedSeconds = Math.floor(getRunElapsedMs() / 1000);
+    if (!Number.isFinite(distance) || distance <= 0) {
+      alert("Enter a distance greater than zero.");
+      return;
+    }
+    if (elapsedSeconds <= 0) {
+      alert("Start the stopwatch and record some time before saving your run.");
+      return;
+    }
+
+    var paceSeconds = elapsedSeconds / distance;
+    var paceMinutes = Math.floor(paceSeconds / 60);
+    var paceRemainder = Math.round(paceSeconds % 60);
+    if (paceRemainder === 60) { paceMinutes++; paceRemainder = 0; }
+    var paceText = paceMinutes + ":" + String(paceRemainder).padStart(2, "0") + "/" + runUnit.toLowerCase();
+
+    var distanceKm = runUnit === "MI" ? distance * 1.609344 : distance;
+    var lifetimeKm = Number(localStorage.getItem("chrl5_lifetime_dist") || 0);
+    if (!Number.isFinite(lifetimeKm) || lifetimeKm < 0) lifetimeKm = 0;
+    localStorage.setItem("chrl5_lifetime_dist", String(lifetimeKm + distanceKm));
+    localStorage.setItem("chrl5_last_pace", paceText);
+    var runLogs = readRunLogs();
+    var distanceKmForLog = Number(distanceKm.toFixed(4));
+    runLogs.push({
+      id: (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2),
+      timestamp: Date.now(), date: new Date().toISOString(), elapsedSeconds: elapsedSeconds,
+      distance: distance, unit: runUnit, distanceKm: distanceKmForLog, pace: paceText
+    });
+    localStorage.setItem("chrl5_run_logs", JSON.stringify(runLogs.slice(-500)));
+
+    var today = getLocalDateKey();
+    var lastWorkoutDate = localStorage.getItem("chrl5_last_workout_date");
+    if (lastWorkoutDate !== today) {
+      var streak = Number(localStorage.getItem("chrl5_streak") || 0);
+      if (!Number.isFinite(streak) || streak < 0) streak = 0;
+      localStorage.setItem("chrl5_streak", String(streak + 1));
+      localStorage.setItem("chrl5_last_workout_date", today);
+    }
+
+    clearInterval(runInterval);
+    runInterval = null;
+    runRunning = false;
+    runElapsedMs = 0;
+    runStartedAt = 0;
+    runLastAnnouncedMinute = 0;
+    document.getElementById("runDistanceInput").value = "";
+    refreshRunningStats();
+    refreshStats();
+    if (window.syncCloudStats) window.syncCloudStats();
+    speakRunCue("Run saved. Your average pace was " + paceMinutes + " minutes and " + paceRemainder +
+      " seconds per " + (runUnit === "KM" ? "kilometer" : "mile"));
+  }
+
 
   function getRoundReps(roundNumber) {
     return pyramidMode ? (roundNumber === 1 || roundNumber === 5 ? 3 : 5) : curLvl.reps;
@@ -235,7 +425,14 @@
     var screens = document.querySelectorAll(".screen");
     for (var i = 0; i < screens.length; i++) screens[i].classList.remove("active");
     document.getElementById(id).classList.add("active");
+    var nav = document.getElementById("bottomNav");
+    if (nav) nav.hidden = !(id === "homeScreen" || id === "runningScreen");
+    var homeTab = document.getElementById("homeNavTab");
+    var runTab = document.getElementById("runningNavTab");
+    if (homeTab) homeTab.classList.toggle("active", id === "homeScreen");
+    if (runTab) runTab.classList.toggle("active", id === "runningScreen");
     if (id === "homeScreen") refreshHome();
+    if (id === "runningScreen") refreshRunningStats();
   }
 
   function refreshHome() {
@@ -452,6 +649,28 @@
   }
 </script>
 
+<nav id="bottomNav" class="bottom-nav" aria-label="Main navigation" hidden>
+  <button id="homeNavTab" class="nav-tab active" type="button" onclick="show('homeScreen')">CHRL5</button>
+  <button id="runningNavTab" class="nav-tab" type="button" onclick="show('runningScreen')">RUNNING</button>
+</nav>
+<script>
+  // Run-history helpers are shared by the classic app script and Firebase module.
+  function readRunLogs() {
+    try {
+      var value = JSON.parse(localStorage.getItem("chrl5_run_logs") || "[]");
+      return Array.isArray(value) ? value.filter(function(x) { return x && typeof x === "object"; }) : [];
+    } catch (_) { return []; }
+  }
+  function mergeRunLogs(a, b) {
+    var byId = new Map();
+    (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).forEach(function(run, index) {
+      if (!run || typeof run !== "object") return;
+      var key = run.id || (String(run.date || "") + "|" + String(run.elapsedSeconds || "") + "|" + String(run.distanceKm || "") + "|" + index);
+      byId.set(key, run);
+    });
+    return Array.from(byId.values()).sort(function(x, y) { return Number(x.timestamp || 0) - Number(y.timestamp || 0); }).slice(-500);
+  }
+</script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import {
@@ -487,7 +706,11 @@
       doneLvls: done,
       isPro: localStorage.getItem("chrl5_pro") === "true",
       pyramidMode: localStorage.getItem("chrl5_pyramid_mode") === "true",
-      lastWorkoutDate: localStorage.getItem("chrl5_last_workout_date") || ""
+      lastWorkoutDate: localStorage.getItem("chrl5_last_workout_date") || "",
+      runLogs: readRunLogs(),
+      lifetimeDistanceKm: Math.max(0, Number(localStorage.getItem("chrl5_lifetime_dist") || 0)),
+      lastRunPace: localStorage.getItem("chrl5_last_pace") || "--:--",
+      runUnit: localStorage.getItem("chrl5_run_unit") === "MI" ? "MI" : "KM"
     };
   }
 
@@ -498,7 +721,11 @@
       doneLvls: Array.isArray(data.doneLvls) ? data.doneLvls.map(Number).filter(Number.isFinite) : [],
       isPro: data.isPro === true,
       pyramidMode: data.pyramidMode === true,
-      lastWorkoutDate: typeof data.lastWorkoutDate === "string" ? data.lastWorkoutDate : ""
+      lastWorkoutDate: typeof data.lastWorkoutDate === "string" ? data.lastWorkoutDate : "",
+      runLogs: Array.isArray(data.runLogs) ? data.runLogs.filter(x => x && typeof x === "object") : [],
+      lifetimeDistanceKm: Math.max(0, Number(data.lifetimeDistanceKm) || 0),
+      lastRunPace: typeof data.lastRunPace === "string" ? data.lastRunPace : "--:--",
+      runUnit: data.runUnit === "MI" ? "MI" : "KM"
     };
   }
 
@@ -509,6 +736,10 @@
     localStorage.setItem("chrl5_pro", String(stats.isPro));
     localStorage.setItem("chrl5_pyramid_mode", String(stats.pyramidMode));
     localStorage.setItem("chrl5_last_workout_date", stats.lastWorkoutDate || "");
+    localStorage.setItem("chrl5_run_logs", JSON.stringify(Array.isArray(stats.runLogs) ? stats.runLogs : []));
+    localStorage.setItem("chrl5_lifetime_dist", String(Math.max(0, Number(stats.lifetimeDistanceKm) || 0)));
+    localStorage.setItem("chrl5_last_pace", stats.lastRunPace || "--:--");
+    localStorage.setItem("chrl5_run_unit", stats.runUnit === "MI" ? "MI" : "KM");
 
     // Keep the original app's classic-script variables in step with cloud data.
     window.isPro = stats.isPro;
@@ -526,7 +757,12 @@
       isPro: local.isPro || cloud.isPro,
       // Keep the guest's current preference when linking; otherwise cloud is authoritative.
       pyramidMode: local.pyramidMode,
-      lastWorkoutDate: dates.length ? dates[dates.length - 1] : ""
+      lastWorkoutDate: dates.length ? dates[dates.length - 1] : "",
+      runLogs: mergeRunLogs(local.runLogs, cloud.runLogs),
+      lifetimeDistanceKm: Math.max(local.lifetimeDistanceKm || 0, cloud.lifetimeDistanceKm || 0,
+        mergeRunLogs(local.runLogs, cloud.runLogs).reduce((sum, run) => sum + (Number(run.distanceKm) || 0), 0)),
+      lastRunPace: (local.runLogs || []).length >= (cloud.runLogs || []).length ? local.lastRunPace : cloud.lastRunPace,
+      runUnit: local.runUnit || cloud.runUnit || "KM"
     };
   }
 
@@ -625,6 +861,10 @@
       isPro: stats.isPro === true,
       pyramidMode: stats.pyramidMode === true,
       lastWorkoutDate: stats.lastWorkoutDate || "",
+      runLogs: Array.isArray(stats.runLogs) ? stats.runLogs : [],
+      lifetimeDistanceKm: Math.max(0, Number(stats.lifetimeDistanceKm) || 0),
+      lastRunPace: stats.lastRunPace || "--:--",
+      runUnit: stats.runUnit === "MI" ? "MI" : "KM",
       updatedAt: writeTime
     };
     syncQueue = syncQueue
