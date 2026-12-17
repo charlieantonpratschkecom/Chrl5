@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHRL5</title>
+<link rel="manifest" href="/manifest.json" />
+<meta name="theme-color" content="#0d0f12" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+
+  <script>
+    // 🟢 SAFE TO EDIT ZONE 🟢
+    var PAYMENT_LINK = "https:sv-indie.vercel.app";
+    var UNLOCK_CODE  = "Gus2025$"; // <-- Change this to your secret access code
+
+    var EXERCISES = [
+      { name: "Pull-Ups", cue: "Start from a dead hang and pull your chest to the bar." },
+      { name: "Incline Push-Ups", cue: "Hands elevated. Keep a straight plank line." },
+      { name: "Push-Ups", cue: "Chest to floor, elbows tucked at 45 degrees." },
+      { name: "Squats", cue: "Sit hips back and down below parallel." },
+      { name: "TRX Push-Ups", cue: "Brace your core tight to keep straps steady." },
+      { name: "TRX Chest Flys", cue: "Slight bend in elbows, control the stretch." },
+      { name: "Inverted Rows", cue: "Body straight, pull chest cleanly to bar/straps." }
+    ];
+
+    var LEVELS = [
+      { id: 1, name: "Level 1 — Foundation", rounds: 5, reps: 5, rest: 20, paid: false },
+      { id: 2, name: "Level 2 — Conditioning", rounds: 5, reps: 5, rest: 20, paid: false },
+      { id: 3, name: "Level 3 — Endurance", rounds: 5, reps: 5, rest: 15, paid: false },
+      { id: 4, name: "Level 4 — Volume", rounds: 5, reps: 7, rest: 15, paid: true },
+      { id: 5, name: "Level 5 — Intensity", rounds: 5, reps: 8, rest: 20, paid: true },
+      { id: 6, name: "Level 6 — Mastery", rounds: 5, reps: 10, rest: 15, paid: true }
+    ];
+    // 🔴 END SAFE TO EDIT ZONE 🔴
+  </script>
+  <style>
+    :root { --bg:#0d0f12; --card:#161a20; --accent:#00e676; --gold:#ffca28; --text:#f3f4f6; --muted:#9ca3af; --border:#262c36; --danger:#ff5252; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:system-ui,-apple-system,sans-serif; }
+    body { background:var(--bg); color:var(--text); display:flex; justify-content:center; padding:16px; }
+    .app { width:100%; max-width:460px; display:flex; flex-direction:column; gap:14px; }
+    header { display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:1px solid var(--border); }
+    .logo { font-size:1.6rem; font-weight:900; } .logo span { color:var(--accent); }
+    .badge { background:var(--card); border:1px solid var(--border); padding:5px 12px; border-radius:99px; font-size:0.8rem; font-weight:700; color:var(--muted); }
+    .badge.pro { border-color:var(--gold); color:var(--gold); }
+    .screen { display:none; flex-direction:column; gap:14px; } .screen.active { display:flex; }
+    .box { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; }
+    .level-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; }
+    .level-card.locked { border-color:#3a3118; } .level-card.done { border-color:#00b25c; }
+    .tag { font-size:0.7rem; font-weight:800; padding:2px 7px; border-radius:5px; margin-left:6px; }
+    .free { background:rgba(0,230,118,0.15); color:var(--accent); } .pro-tag { background:rgba(255,202,40,0.15); color:var(--gold); }
+    .btn { width:100%; padding:15px; border:none; border-radius:12px; font-size:1rem; font-weight:800; cursor:pointer; }
+    .btn-green { background:var(--accent); color:#051b0e; } .btn-gold { background:var(--gold); color:#1f1700; }
+    .btn-dark { background:var(--card); color:var(--text); border:1px solid var(--border); }
+    .btn-red { background:transparent; color:var(--danger); border:1px solid rgba(255,82,82,0.3); padding:10px; font-size:0.85rem; }
+    .big-reps { font-size:2.4rem; font-weight:900; color:var(--accent); margin:6px 0; }
+    .timer { font-size:3.8rem; font-weight:900; color:var(--gold); margin:8px 0; }
+    .cue { color:var(--muted); font-size:0.95rem; background:rgba(255,255,255,0.03); padding:12px; border-radius:10px; margin:8px 0; }
+    .row { display:flex; gap:8px; }
+    input { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px; color:#fff; font-weight:700; text-transform:uppercase; }
+    .stats-bar { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .stat { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; }
+    .stat-label { color:var(--muted); font-size:.75rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
+    .stat-value { color:var(--accent); font-size:1.65rem; font-weight:900; margin-top:4px; }
+    .mode-control { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .mode-control p { color:var(--muted); font-size:.82rem; margin-top:4px; }
+    .mode-toggle { width:auto; min-width:132px; padding:11px 14px; font-size:.85rem; }
+    .small-btn { width:auto; padding:9px 12px; font-size:.78rem; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">CHRL<span>5</span></div>
+    <div id="planBadge" class="badge">FREE TIER</div>
+  </header>
+
+  <section id="homeScreen" class="screen active">
+    <div class="box">
+      <h2 style="margin-bottom:6px;">5 Rounds. 7 Movements. Zero Guesswork.</h2>
+      <p style="color:var(--muted);font-size:0.9rem;">Complete Levels 1–3 free, then unlock Pro mastery for Levels 4–6.</p>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-label">Current Streak (Days)</div><div id="streakValue" class="stat-value">14</div></div>
+      <div class="stat"><div class="stat-label">Lifetime Total Reps</div><div id="lifetimeRepsValue" class="stat-value">2,058</div></div>
+    </div>
+    <div class="box mode-control">
+      <div><strong>Workout Mode</strong><p id="modeDescription">Standard reps for each level</p></div>
+      <button id="modeToggle" class="btn btn-dark mode-toggle" type="button" aria-pressed="false" onclick="togglePyramidMode()">STANDARD</button>
+    </div>
+    <button class="btn btn-dark small-btn" type="button" onclick="editStats()">EDIT / RESET STATS</button>
+    <div id="levelList" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="level-card" id="card-1" onclick="selectLevel(0)"><div><h3>Level 1 — Foundation<span class="tag free">FREE</span></h3><p id="desc-1" style="color:var(--muted);font-size:0.85rem;margin-top:4px;">5 Rounds • 5 Reps • 90s Rest</p></div><b id="icon-1">▶</b></div>
+      <div class="level-card" id="card-2" onclick="selectLevel(1)"><div><h3>Level 2 — Conditioning<span class="tag free">FREE</span></h3><p id="desc-2" style="color:var(--muted);font-size:0.85rem;margin-top:4px;">5 Rounds • 5 Reps • 60s Rest</p></div><b id="icon-2">▶</b></div>
+      <div class="level-card" id="card-3" onclick="selectLevel(2)"><div><h3>Level 3 — Endurance<span class="tag free">FREE</span></h3><p id="desc-3" style="color:var(--muted);font-size:0.85rem;margin-top:4px;">5 Rounds • 5 Reps • 30s Rest</p></div><b id="icon-3">▶</b></div>
+      <div class="level-card locked" id="card-4" onclick="selectLevel(3)"><div><h3>Level 4 — Volume<span class="tag pro-tag">PRO</span></h3><p id="desc-4" style="color:var(--muted);font-size:0.85rem;margin-top:4px;">5 Rounds • 7 Reps • 60s Rest</p></div><b id="icon-4">🔒</b></div>
+      <div class="level-card locked" id="card-5" onclick="selectLevel(4)"><div><h3>Level 5 — Intensity<span class="tag pro-tag">PRO</span></h3><p id="desc-5" style="color:var(--muted);font-size:0.85rem;margin-top:4px;">5 Rounds • 8 Reps • 45s Rest</p></div><b id="icon-5">🔒</b></div>
+      <div class="level-card locked" id="card-6" onclick="selectLevel(5)"><div><h3>Level 6 — Mastery<span class="tag pro-tag">PRO</span></h3><p id="desc-6" style="color:var(--muted);font-size:0.85rem;margin-top:4px;">5 Rounds • 10 Reps • 30s Rest</p></div><b id="icon-6">🔒</b></div>
+    </div>
+    <button id="relockBtn" class="btn btn-red" style="display:none;" onclick="relockPro()">Re-lock Pro (Reset Test)</button>
+  </section>
+
+  <section id="workoutScreen" class="screen">
+    <div style="display:flex;justify-content:space-between;color:var(--muted);font-weight:700;font-size:0.9rem;">
+      <span id="roundInd">ROUND 1 OF 5</span><span id="levelInd">LEVEL 1</span>
+    </div>
+    <div id="exCard" class="box" style="text-align:center;">
+      <div id="exStep" style="color:var(--accent);font-size:0.8rem;font-weight:800;">EXERCISE 1 OF 7</div>
+      <h1 id="exName" style="margin-top:6px;">Pull-Ups</h1>
+      <div id="exReps" class="big-reps">5 REPS</div>
+      <div id="exCue" class="cue"></div>
+      <button id="nextBtn" class="btn btn-green" onclick="completeEx()">DONE — NEXT EXERCISE</button>
+    </div>
+    <div id="restCard" class="box" style="display:none;text-align:center;">
+      <div style="color:var(--gold);font-size:0.8rem;font-weight:800;">ROUND COMPLETE — REST</div>
+      <div id="restClock" class="timer">01:30</div>
+      <div id="nextRoundTxt" class="cue">Up next: Round 2</div>
+      <div class="row">
+        <button class="btn btn-dark" onclick="addRest(15)">+15 SEC</button>
+        <button class="btn btn-green" onclick="skipRest()">SKIP REST</button>
+      </div>
+    </div>
+    <button class="btn btn-red" onclick="quitWorkout()">Quit Workout</button>
+  </section>
+
+  <section id="paywallScreen" class="screen">
+    <div class="box" style="border-color:var(--gold);">
+      <h2 style="color:var(--gold);margin-bottom:8px;">Unlock CHRL5 Pro (Levels 4–6)</h2>
+      <p style="color:var(--muted);font-size:0.9rem;margin-bottom:14px;">Push your conditioning with higher volume (7, 8, and 10 reps) and shorter rest windows.</p>
+      <button class="btn btn-gold" onclick="openCheckout()">UNLOCK PRO ACCESS</button>
+      <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:14px;">
+        <p style="font-size:0.8rem;color:var(--muted);margin-bottom:6px;">Access Code:</p>
+        <div class="row">
+          <input id="codeInput" placeholder="ENTER ACCESS CODE" />
+          <button class="btn btn-dark" style="width:auto;padding:0 18px;" onclick="redeemCode()">Redeem</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-dark" onclick="show('homeScreen')">Back to Levels</button>
+  </section>
+
+  <section id="doneScreen" class="screen">
+    <div class="box" style="text-align:center;">
+      <div style="color:var(--accent);font-weight:800;font-size:0.85rem;">WORKOUT COMPLETE</div>
+      <h1 id="doneTitle" style="margin:8px 0;">Level 1 Complete!</h1>
+      <p id="doneStats" class="cue"></p>
+      <button class="btn btn-green" onclick="show('homeScreen')">BACK TO LEVELS</button>
+    </div>
+  </section>
+</div>
+<script>
+  var isPro = localStorage.getItem("chrl5_pro") === "true";
+  var doneLvls = JSON.parse(localStorage.getItem("chrl5_done") || "[]");
+  if (window.location.search.indexOf("unlocked=true") !== -1) {
+    isPro = true;
+    localStorage.setItem("chrl5_pro", "true");
+  }
+
+  if (localStorage.getItem("chrl5_streak") === null) localStorage.setItem("chrl5_streak", "14");
+  if (localStorage.getItem("chrl5_lifetime_reps") === null) localStorage.setItem("chrl5_lifetime_reps", "2058");
+  var pyramidMode = localStorage.getItem("chrl5_pyramid_mode") === "true";
+
+  var curLvl = null, round = 1, exIdx = 0, restSec = 0, timer = null, startTime = 0;
+  var workoutFinished = false;
+  var sharedAudioContext = null;
+
+  function getRoundReps(roundNumber) {
+    return pyramidMode ? (roundNumber === 1 || roundNumber === 5 ? 3 : 5) : curLvl.reps;
+  }
+
+  function getWorkoutTotalReps(level) {
+    return pyramidMode ? EXERCISES.length * (3 + 5 + 5 + 5 + 3) : level.rounds * EXERCISES.length * level.reps;
+  }
+
+  function getLocalDateKey() {
+    var now = new Date();
+    return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  }
+
+  function refreshStats() {
+    document.getElementById("streakValue").textContent = Number(localStorage.getItem("chrl5_streak") || 0).toLocaleString();
+    document.getElementById("lifetimeRepsValue").textContent = Number(localStorage.getItem("chrl5_lifetime_reps") || 0).toLocaleString();
+  }
+
+  function show(id) {
+    var screens = document.querySelectorAll(".screen");
+    for (var i = 0; i < screens.length; i++) screens[i].classList.remove("active");
+    document.getElementById(id).classList.add("active");
+    if (id === "homeScreen") refreshHome();
+  }
+
+  function refreshHome() {
+    var badge = document.getElementById("planBadge");
+    badge.textContent = isPro ? "PRO UNLOCKED" : "FREE TIER";
+    badge.className = isPro ? "badge pro" : "badge";
+    document.getElementById("relockBtn").style.display = isPro ? "block" : "none";
+
+    var toggle = document.getElementById("modeToggle");
+    toggle.textContent = pyramidMode ? "PYRAMID ON" : "STANDARD";
+    toggle.setAttribute("aria-pressed", pyramidMode ? "true" : "false");
+    document.getElementById("modeDescription").textContent = pyramidMode
+      ? "3-5-5-5-3 reps each round • 147 total reps"
+      : "Standard reps for each level";
+
+    for (var i = 0; i < LEVELS.length; i++) {
+      var level = LEVELS[i];
+      var locked = level.paid && !isPro;
+      var done = doneLvls.indexOf(level.id) !== -1;
+      document.getElementById("desc-" + level.id).textContent = pyramidMode
+        ? level.rounds + " Rounds • 3-5-5-5-3 Pyramid • " + level.rest + "s Rest"
+        : level.rounds + " Rounds • " + level.reps + " Reps • " + level.rest + "s Rest";
+      document.getElementById("card-" + level.id).className = "level-card" + (locked ? " locked" : "") + (done ? " done" : "");
+      document.getElementById("icon-" + level.id).textContent = locked ? "🔒" : done ? "✅" : "▶";
+    }
+    refreshStats();
+  }
+
+  function togglePyramidMode() {
+    pyramidMode = !pyramidMode;
+    localStorage.setItem("chrl5_pyramid_mode", String(pyramidMode));
+    refreshHome();
+  }
+
+  function editStats() {
+    var newStreak = prompt("Set Current Streak (Days):", localStorage.getItem("chrl5_streak") || "14");
+    if (newStreak === null) return;
+    var newReps = prompt("Set Lifetime Total Reps:", localStorage.getItem("chrl5_lifetime_reps") || "2058");
+    if (newReps === null) return;
+    var streakNumber = Number(newStreak), repsNumber = Number(newReps);
+    if (!Number.isSafeInteger(streakNumber) || streakNumber < 0 ||
+        !Number.isSafeInteger(repsNumber) || repsNumber < 0) {
+      alert("Please enter valid whole numbers (zero or greater).");
+      return;
+    }
+    localStorage.setItem("chrl5_streak", String(streakNumber));
+    localStorage.setItem("chrl5_lifetime_reps", String(repsNumber));
+    refreshStats();
+  }
+
+  function selectLevel(idx) {
+    var level = LEVELS[idx];
+    if (level.paid && !isPro) { show("paywallScreen"); return; }
+
+    // Unlock and reuse one AudioContext from this initial user tap.
+    try {
+      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        if (!sharedAudioContext) sharedAudioContext = new AudioContextClass();
+        if (sharedAudioContext.state === "suspended") sharedAudioContext.resume();
+      }
+    } catch (audioError) {}
+
+    curLvl = level;
+    round = 1;
+    exIdx = 0;
+    startTime = Date.now();
+    workoutFinished = false;
+    clearInterval(timer);
+    document.getElementById("exCard").style.display = "block";
+    document.getElementById("restCard").style.display = "none";
+    updateWorkout();
+    show("workoutScreen");
+  }
+
+  function updateWorkout() {
+    var exercise = EXERCISES[exIdx];
+    document.getElementById("roundInd").textContent = "ROUND " + round + " OF " + curLvl.rounds;
+    document.getElementById("levelInd").textContent = "LEVEL " + curLvl.id;
+    document.getElementById("exStep").textContent = "EXERCISE " + (exIdx + 1) + " OF " + EXERCISES.length;
+    document.getElementById("exName").textContent = exercise.name;
+    document.getElementById("exReps").textContent = getRoundReps(round) + " REPS";
+    document.getElementById("exCue").textContent = exercise.cue;
+    document.getElementById("nextBtn").textContent = exIdx === EXERCISES.length - 1
+      ? (round === curLvl.rounds ? "FINISH WORKOUT" : "FINISH ROUND — REST")
+      : "DONE — NEXT EXERCISE";
+  }
+
+  function completeEx() {
+    if (exIdx < EXERCISES.length - 1) { exIdx++; updateWorkout(); }
+    else if (round < curLvl.rounds) { startRest(); }
+    else { finishWorkout(); }
+  }
+
+  function startRest() {
+    document.getElementById("exCard").style.display = "none";
+    document.getElementById("restCard").style.display = "block";
+    document.getElementById("nextRoundTxt").textContent = "Up next: Round " + (round + 1) + " of " + curLvl.rounds;
+    restSec = curLvl.rest;
+    drawClock();
+    clearInterval(timer);
+    timer = setInterval(function() {
+      restSec--;
+      drawClock();
+      if (restSec === 3 || restSec === 2 || restSec === 1) playBeep(520, 0.15);
+      if (restSec <= 0) { playBeep(880, 0.45); skipRest(); }
+    }, 1000);
+  }
+
+  function playBeep(freq, duration) {
+    try {
+      if (!sharedAudioContext) return;
+      if (sharedAudioContext.state === "suspended") sharedAudioContext.resume();
+      var oscillator = sharedAudioContext.createOscillator();
+      var gain = sharedAudioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = freq;
+      gain.gain.setValueAtTime(0.25, sharedAudioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioContext.currentTime + duration);
+      oscillator.connect(gain);
+      gain.connect(sharedAudioContext.destination);
+      oscillator.start();
+      oscillator.stop(sharedAudioContext.currentTime + duration);
+    } catch (e) {}
+  }
+
+  function drawClock() {
+    var minutes = Math.floor(restSec / 60), seconds = restSec % 60;
+    document.getElementById("restClock").textContent =
+      (minutes < 10 ? "0" : "") + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+  }
+
+  function addRest(seconds) { restSec += seconds; drawClock(); }
+  function skipRest() {
+    clearInterval(timer);
+    round++;
+    exIdx = 0;
+    document.getElementById("restCard").style.display = "none";
+    document.getElementById("exCard").style.display = "block";
+    updateWorkout();
+  }
+
+  function quitWorkout() {
+    if (confirm("Quit workout?")) { clearInterval(timer); show("homeScreen"); }
+  }
+
+  function finishWorkout() {
+    if (workoutFinished || !curLvl) return;
+    workoutFinished = true;
+    clearInterval(timer);
+
+    if (doneLvls.indexOf(curLvl.id) === -1) {
+      doneLvls.push(curLvl.id);
+      localStorage.setItem("chrl5_done", JSON.stringify(doneLvls));
+    }
+
+    var totalReps = getWorkoutTotalReps(curLvl);
+    var lifetimeReps = Number(localStorage.getItem("chrl5_lifetime_reps") || 0);
+    localStorage.setItem("chrl5_lifetime_reps", String(lifetimeReps + totalReps));
+
+    var today = getLocalDateKey();
+    var lastWorkoutDate = localStorage.getItem("chrl5_last_workout_date");
+    if (lastWorkoutDate !== today) {
+      var streak = Number(localStorage.getItem("chrl5_streak") || 0);
+      localStorage.setItem("chrl5_streak", String(streak + 1));
+      localStorage.setItem("chrl5_last_workout_date", today);
+    }
+
+    var elapsedSeconds = Math.max(1, Math.floor((Date.now() - startTime) / 1000));
+    document.getElementById("doneTitle").textContent = "Level " + curLvl.id + " Complete!";
+    document.getElementById("doneStats").textContent =
+      totalReps + " Total Reps in " + Math.floor(elapsedSeconds / 60) + ":" +
+      (elapsedSeconds % 60 < 10 ? "0" : "") + (elapsedSeconds % 60);
+    show("doneScreen");
+  }
+
+  function openCheckout() {
+    if (PAYMENT_LINK.indexOf("your-link-here") !== -1) {
+      alert("Enter your access code below, or update PAYMENT_LINK in the Safe to Edit Zone.");
+    } else {
+      window.open(PAYMENT_LINK, "_blank");
+    }
+  }
+
+  function redeemCode() {
+    if (document.getElementById("codeInput").value.trim().toUpperCase() === UNLOCK_CODE.toUpperCase()) {
+      isPro = true;
+      localStorage.setItem("chrl5_pro", "true");
+      alert("Pro Levels 4, 5, and 6 unlocked!");
+      show("homeScreen");
+    } else { alert("Invalid access code."); }
+  }
+
+  function relockPro() {
+    isPro = false;
+    localStorage.removeItem("chrl5_pro");
+    refreshHome();
+  }
+
+  refreshHome();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(function() {});
+  }
+</script>
+</body>
+</html>
