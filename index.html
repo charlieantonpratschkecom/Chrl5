@@ -205,8 +205,8 @@
     localStorage.setItem("chrl5_pro", "true");
   }
 
-  if (localStorage.getItem("chrl5_streak") === null) localStorage.setItem("chrl5_streak", "14");
-  if (localStorage.getItem("chrl5_lifetime_reps") === null) localStorage.setItem("chrl5_lifetime_reps", "2058");
+  if (localStorage.getItem("chrl5_streak") === null) localStorage.setItem("chrl5_streak", "0");
+  if (localStorage.getItem("chrl5_lifetime_reps") === null) localStorage.setItem("chrl5_lifetime_reps", "0");
   var pyramidMode = localStorage.getItem("chrl5_pyramid_mode") === "true";
 
   var curLvl = null, round = 1, exIdx = 0, restSec = 0, timer = null, startTime = 0;
@@ -272,9 +272,9 @@
   }
 
   function editStats() {
-    var newStreak = prompt("Set Current Streak (Days):", localStorage.getItem("chrl5_streak") || "14");
+    var newStreak = prompt("Set Current Streak (Days):", localStorage.getItem("chrl5_streak") || "0");
     if (newStreak === null) return;
-    var newReps = prompt("Set Lifetime Total Reps:", localStorage.getItem("chrl5_lifetime_reps") || "2058");
+    var newReps = prompt("Set Lifetime Total Reps:", localStorage.getItem("chrl5_lifetime_reps") || "0");
     if (newReps === null) return;
     var streakNumber = Number(newStreak), repsNumber = Number(newReps);
     if (!Number.isSafeInteger(streakNumber) || streakNumber < 0 ||
