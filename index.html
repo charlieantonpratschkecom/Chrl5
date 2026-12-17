@@ -65,6 +65,27 @@
     .mode-control p { color:var(--muted); font-size:.82rem; margin-top:4px; }
     .mode-toggle { width:auto; min-width:132px; padding:11px 14px; font-size:.85rem; }
     .small-btn { width:auto; padding:9px 12px; font-size:.78rem; }
+
+    .app { padding-bottom:84px; }
+    .bottom-nav {
+      position:fixed; left:50%; bottom:0; transform:translateX(-50%);
+      width:100%; max-width:460px; display:flex; gap:0;
+      background:var(--card); border-top:1px solid var(--border);
+      padding:8px 12px calc(8px + env(safe-area-inset-bottom)); z-index:1000;
+    }
+    .bottom-nav[hidden] { display:none; }
+    .nav-tab { flex:1; border:0; background:transparent; color:var(--muted);
+      padding:10px 8px; border-radius:10px; font-weight:900; font-size:.82rem;
+      letter-spacing:.04em; cursor:pointer; }
+    .nav-tab.active { color:var(--accent); background:rgba(0,230,118,.09); }
+    .run-clock { font-size:3.4rem; line-height:1.15; font-weight:900; color:var(--accent);
+      text-align:center; font-variant-numeric:tabular-nums; margin:10px 0 16px; }
+    .run-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .run-actions .btn:first-child { grid-column:1 / -1; }
+    .run-distance-row { display:flex; gap:8px; align-items:stretch; }
+    .run-distance-row input { min-width:0; text-transform:none; }
+    .unit-btn { width:auto; min-width:76px; }
+    .run-note { color:var(--muted); font-size:.82rem; margin-top:8px; }
   </style>
 </head>
 <body>
@@ -146,7 +167,41 @@
       <button class="btn btn-green" onclick="show('homeScreen')">BACK TO LEVELS</button>
     </div>
   </section>
+
+  <section id="runningScreen" class="screen">
+    <div class="box">
+      <h2 style="margin-bottom:6px;">Running</h2>
+      <p style="color:var(--muted);font-size:0.9rem;">Track your time, log your distance, and keep a record of your runs.</p>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-label">Lifetime Distance</div><div id="lifetimeDistanceValue" class="stat-value">0.0 km</div></div>
+      <div class="stat"><div class="stat-label">Last Run Pace</div><div id="lastRunPaceValue" class="stat-value">--:--</div></div>
+    </div>
+    <div class="box">
+      <div class="stat-label" style="text-align:center;">RUN STOPWATCH</div>
+      <div id="runClock" class="run-clock">00:00</div>
+      <div class="run-actions">
+        <button id="runStartPauseBtn" class="btn btn-green" type="button" onclick="toggleRunTimer()">START RUN</button>
+        <button class="btn btn-dark" type="button" onclick="resetRunTimer()">RESET</button>
+      </div>
+      <p id="runTimerStatus" class="run-note" style="text-align:center;">Ready when you are.</p>
+    </div>
+    <div class="box">
+      <h3 style="margin-bottom:12px;">Log Your Run</h3>
+      <div class="run-distance-row">
+        <input id="runDistanceInput" type="number" min="0.01" step="any" inputmode="decimal" placeholder="Distance" aria-label="Run distance" />
+        <button id="runUnitBtn" class="btn btn-dark unit-btn" type="button" onclick="toggleRunUnit()">KM</button>
+      </div>
+      <p class="run-note">Enter the distance completed. Pace is calculated from the stopwatch time.</p>
+      <button class="btn btn-green" style="margin-top:14px;" type="button" onclick="saveRun()">SAVE RUN &amp; CALCULATE PACE</button>
+    </div>
+  </section>
+
 </div>
+<nav id="bottomNav" class="bottom-nav" aria-label="Main navigation">
+  <button id="homeNavTab" class="nav-tab active" type="button" onclick="show('homeScreen')">CHRL5</button>
+  <button id="runningNavTab" class="nav-tab" type="button" onclick="show('runningScreen')">RUNNING</button>
+</nav>
 <script>
   var isPro = localStorage.getItem("chrl5_pro") === "true";
   var doneLvls = JSON.parse(localStorage.getItem("chrl5_done") || "[]");
@@ -162,6 +217,142 @@
   var curLvl = null, round = 1, exIdx = 0, restSec = 0, timer = null, startTime = 0;
   var workoutFinished = false;
   var sharedAudioContext = null;
+
+  // Running tracker: elapsed time is accumulated to keep pause/resume accurate.
+  var runInterval = null, runStartedAt = 0, runElapsedMs = 0;
+  var runRunning = false, runLastAnnouncedMinute = 0;
+  var runUnit = localStorage.getItem("chrl5_run_unit") || "KM";
+  if (runUnit !== "KM" && runUnit !== "MI") runUnit = "KM";
+  if (localStorage.getItem("chrl5_lifetime_dist") === null) localStorage.setItem("chrl5_lifetime_dist", "0");
+  if (localStorage.getItem("chrl5_last_pace") === null) localStorage.setItem("chrl5_last_pace", "--:--");
+
+  function speakRunCue(message) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
+    try {
+      window.speechSynthesis.cancel();
+      var utterance = new SpeechSynthesisUtterance(message);
+      utterance.rate = 1;
+      window.speechSynthesis.speak(utterance);
+    } catch (speechError) {}
+  }
+
+  function getRunElapsedMs() {
+    return runElapsedMs + (runRunning ? Date.now() - runStartedAt : 0);
+  }
+
+  function formatRunClock(milliseconds) {
+    var totalSeconds = Math.floor(milliseconds / 1000);
+    var seconds = totalSeconds % 60, minutes = Math.floor(totalSeconds / 60);
+    var hours = Math.floor(minutes / 60);
+    minutes = minutes % 60;
+    var pad = function(n) { return String(n).padStart(2, "0"); };
+    return hours > 0 ? hours + ":" + pad(minutes) + ":" + pad(seconds) : pad(minutes) + ":" + pad(seconds);
+  }
+
+  function drawRunClock() {
+    var elapsed = getRunElapsedMs();
+    document.getElementById("runClock").textContent = formatRunClock(elapsed);
+    var completedMinutes = Math.floor(elapsed / 60000);
+    if (runRunning && completedMinutes > runLastAnnouncedMinute) {
+      for (var minute = runLastAnnouncedMinute + 1; minute <= completedMinutes; minute++) {
+        speakRunCue(minute + (minute === 1 ? " minute" : " minutes"));
+      }
+      runLastAnnouncedMinute = completedMinutes;
+    }
+    document.getElementById("runStartPauseBtn").textContent =
+      runRunning ? "PAUSE" : (runElapsedMs > 0 ? "RESUME RUN" : "START RUN");
+    document.getElementById("runTimerStatus").textContent =
+      runRunning ? "Run in progress." : (runElapsedMs > 0 ? "Run paused." : "Ready when you are.");
+  }
+
+  function toggleRunTimer() {
+    if (runRunning) {
+      runElapsedMs = getRunElapsedMs();
+      runRunning = false;
+      clearInterval(runInterval);
+      runInterval = null;
+      drawRunClock();
+      speakRunCue("Run paused");
+    } else {
+      runStartedAt = Date.now();
+      runRunning = true;
+      runInterval = setInterval(drawRunClock, 250);
+      drawRunClock();
+      if (runElapsedMs === 0) speakRunCue("Starting run");
+    }
+  }
+
+  function resetRunTimer() {
+    clearInterval(runInterval);
+    runInterval = null;
+    runRunning = false;
+    runElapsedMs = 0;
+    runStartedAt = 0;
+    runLastAnnouncedMinute = 0;
+    drawRunClock();
+  }
+
+  function toggleRunUnit() {
+    runUnit = runUnit === "KM" ? "MI" : "KM";
+    localStorage.setItem("chrl5_run_unit", runUnit);
+    document.getElementById("runUnitBtn").textContent = runUnit;
+  }
+
+  function refreshRunningStats() {
+    var lifetimeKm = Number(localStorage.getItem("chrl5_lifetime_dist") || 0);
+    document.getElementById("lifetimeDistanceValue").textContent =
+      (Number.isFinite(lifetimeKm) ? lifetimeKm : 0).toFixed(1) + " km";
+    document.getElementById("lastRunPaceValue").textContent = localStorage.getItem("chrl5_last_pace") || "--:--";
+    document.getElementById("runUnitBtn").textContent = runUnit;
+    drawRunClock();
+  }
+
+  function saveRun() {
+    var distance = Number(document.getElementById("runDistanceInput").value);
+    var elapsedSeconds = Math.floor(getRunElapsedMs() / 1000);
+    if (!Number.isFinite(distance) || distance <= 0) {
+      alert("Enter a distance greater than zero.");
+      return;
+    }
+    if (elapsedSeconds <= 0) {
+      alert("Start the stopwatch and record some time before saving your run.");
+      return;
+    }
+
+    var paceSeconds = elapsedSeconds / distance;
+    var paceMinutes = Math.floor(paceSeconds / 60);
+    var paceRemainder = Math.round(paceSeconds % 60);
+    if (paceRemainder === 60) { paceMinutes++; paceRemainder = 0; }
+    var paceText = paceMinutes + ":" + String(paceRemainder).padStart(2, "0") + "/" + runUnit.toLowerCase();
+
+    var distanceKm = runUnit === "MI" ? distance * 1.609344 : distance;
+    var lifetimeKm = Number(localStorage.getItem("chrl5_lifetime_dist") || 0);
+    if (!Number.isFinite(lifetimeKm) || lifetimeKm < 0) lifetimeKm = 0;
+    localStorage.setItem("chrl5_lifetime_dist", String(lifetimeKm + distanceKm));
+    localStorage.setItem("chrl5_last_pace", paceText);
+
+    var today = getLocalDateKey();
+    var lastWorkoutDate = localStorage.getItem("chrl5_last_workout_date");
+    if (lastWorkoutDate !== today) {
+      var streak = Number(localStorage.getItem("chrl5_streak") || 0);
+      if (!Number.isFinite(streak) || streak < 0) streak = 0;
+      localStorage.setItem("chrl5_streak", String(streak + 1));
+      localStorage.setItem("chrl5_last_workout_date", today);
+    }
+
+    clearInterval(runInterval);
+    runInterval = null;
+    runRunning = false;
+    runElapsedMs = 0;
+    runStartedAt = 0;
+    runLastAnnouncedMinute = 0;
+    document.getElementById("runDistanceInput").value = "";
+    refreshRunningStats();
+    refreshStats();
+    speakRunCue("Run saved. Your average pace was " + paceMinutes + " minutes and " + paceRemainder +
+      " seconds per " + (runUnit === "KM" ? "kilometer" : "mile"));
+  }
+
 
   function getRoundReps(roundNumber) {
     return pyramidMode ? (roundNumber === 1 || roundNumber === 5 ? 3 : 5) : curLvl.reps;
@@ -185,7 +376,12 @@
     var screens = document.querySelectorAll(".screen");
     for (var i = 0; i < screens.length; i++) screens[i].classList.remove("active");
     document.getElementById(id).classList.add("active");
+    var nav = document.getElementById("bottomNav");
+    nav.hidden = !(id === "homeScreen" || id === "runningScreen");
+    document.getElementById("homeNavTab").classList.toggle("active", id === "homeScreen");
+    document.getElementById("runningNavTab").classList.toggle("active", id === "runningScreen");
     if (id === "homeScreen") refreshHome();
+    if (id === "runningScreen") refreshRunningStats();
   }
 
   function refreshHome() {
@@ -218,6 +414,7 @@
     pyramidMode = !pyramidMode;
     localStorage.setItem("chrl5_pyramid_mode", String(pyramidMode));
     refreshHome();
+  refreshRunningStats();
   }
 
   function editStats() {
